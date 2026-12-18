@@ -92,7 +92,7 @@ test("stars survive disk reload and restart without dirtying hosts", async () =>
   const first = await app();
   assert.equal(first.state.entries[0].favorite, true);
   assert.equal(first.state.dirty, false);
-  assert.match(first.html, /aria-pressed="true"/);
+  assert.match(first.html, /data-action="favorite-entry"[^>]*aria-pressed="true"/);
   first.favorite();
   await first.settle();
   assert.equal(first.state.entries[0].favorite, false);

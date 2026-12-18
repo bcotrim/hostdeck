@@ -23,6 +23,7 @@ const invokeNative = window.__TAURI__?.core?.invoke ?? null;
 document.documentElement.classList.toggle("is-native-shell", Boolean(invokeNative));
 
 const root = document.querySelector("#app");
+const announcer = document.querySelector("#announcer");
 let state = loadState();
 let toast = null;
 let helperStatus = "checking";
@@ -174,9 +175,9 @@ function render(options = {}) {
       <section class="window">
         <header class="titlebar" data-tauri-drag-region="deep">
           <div class="brand-lockup">
-            <span class="prompt-mark" aria-hidden="true"><span>~</span><strong>$</strong><i></i></span>
+            <span class="glyph" aria-hidden="true"></span>
             <div>
-              <h1>hostdeck</h1>
+              <h1>hostdeck<span class="stop">.</span></h1>
               <p>${e(sourceLabel)}</p>
             </div>
           </div>
@@ -189,23 +190,24 @@ function render(options = {}) {
         </header>
 
         <section class="toolbar">
-          <div class="filters" aria-label="Entry filters">
-            ${filterButton("all", "all", state.entries.length)}
-            ${filterButton("active", "active", activeCount)}
-            ${filterButton("inactive", "inactive", inactiveCount)}
-            <span class="entry-total">${state.entries.length} entries</span>
+          <div class="filters" role="group" aria-label="Entry filters">
+            ${filterButton("all", "All", state.entries.length)}
+            ${filterButton("active", "Active", activeCount)}
+            ${filterButton("inactive", "Inactive", inactiveCount)}
           </div>
 
           <label class="search">
             ${icon("search")}
-            <input id="search" type="search" placeholder="search hosts, ips, comments" aria-label="Search hosts, IPs, and comments" value="${e(state.search)}">
+            <input id="search" type="search" placeholder="Search hosts, IPs and comments" aria-label="Search hosts, IPs and comments" value="${e(state.search)}">
             <kbd>⌘K</kbd>
           </label>
 
           <div class="actions">
-            <button class="square-button" data-action="reload" title="Reload /etc/hosts" aria-label="Reload /etc/hosts">${icon("refresh")}</button>
-            <button class="square-button is-hot ${isReady ? "is-ready" : ""}" data-action="sync-hosts" title="${state.dirty ? "Apply & flush DNS" : "Flush DNS"}" aria-label="${state.dirty ? "Apply and flush DNS" : "Flush DNS"}">${icon("zap")}</button>
-            <button class="add-button" data-action="add-entry" aria-label="Add entry">${icon("plus")}<span>add entry</span><kbd>⌘N</kbd></button>
+            <button class="icon-button" data-action="reload" title="Reload /etc/hosts" aria-label="Reload /etc/hosts">${icon("refresh")}</button>
+            ${isReady
+              ? `<button class="pill-button is-primary" data-action="sync-hosts" title="Apply changes and flush DNS" aria-label="Apply changes and flush DNS">${icon("zap")}<span>Apply changes</span></button>`
+              : `<button class="icon-button" data-action="sync-hosts" title="${state.dirty ? "Apply & flush DNS" : "Flush DNS"}" aria-label="${state.dirty ? "Apply and flush DNS" : "Flush DNS"}">${icon("zap")}</button>`}
+            <button class="pill-button" data-action="add-entry" aria-label="Add entry">${icon("plus")}<span>Add entry</span><kbd>⌘N</kbd></button>
           </div>
         </section>
 
@@ -255,7 +257,7 @@ function render(options = {}) {
 
 function filterButton(filter, label, count) {
   return `
-    <button class="filter ${state.filter === filter ? "is-active" : ""}" data-action="set-filter" data-filter="${filter}">
+    <button class="filter ${state.filter === filter ? "is-active" : ""}" data-action="set-filter" data-filter="${filter}" aria-pressed="${state.filter === filter}">
       ${label} <span>${count}</span>
     </button>
   `;
@@ -277,9 +279,9 @@ function renderRow(entry, issueLookup = new Map()) {
           <span></span>
         </label>
       </td>
-      <td><input class="cell-input mono ${ipIssue ? "is-invalid" : ""}" data-field="ip" data-id="${entry.id}" aria-label="IP for ${label}" value="${e(entry.ip)}" ${issueAttrs(ipIssue)}></td>
-      <td><input class="cell-input mono domain ${hostIssue ? "is-invalid" : ""}" data-field="host" data-id="${entry.id}" aria-label="Domain for ${label}" value="${e(entry.host)}" ${issueAttrs(hostIssue)}></td>
-      <td><input class="cell-input ${commentIssue ? "is-invalid" : ""}" data-field="comment" data-id="${entry.id}" aria-label="Comment for ${label}" value="${e(entry.comment)}" ${issueAttrs(commentIssue)}></td>
+      <td><input class="cell-input mono ${ipIssue ? "is-invalid" : ""}" data-field="ip" data-id="${entry.id}" aria-label="IP for ${label}" value="${e(entry.ip)}" ${issueAttrs(ipIssue)}>${issueNote(ipIssue)}</td>
+      <td><input class="cell-input mono domain ${hostIssue ? "is-invalid" : ""}" data-field="host" data-id="${entry.id}" aria-label="Domain for ${label}" value="${e(entry.host)}" ${issueAttrs(hostIssue)}>${issueNote(hostIssue)}</td>
+      <td><input class="cell-input ${commentIssue ? "is-invalid" : ""}" data-field="comment" data-id="${entry.id}" aria-label="Comment for ${label}" value="${e(entry.comment)}" ${issueAttrs(commentIssue)}>${issueNote(commentIssue)}</td>
       <td class="actions-cell">
         <button class="row-action favorite-action ${entry.favorite ? "is-favorite" : ""}" data-action="favorite-entry" data-id="${entry.id}" aria-pressed="${entry.favorite}" title="${entry.favorite ? "Remove from" : "Add to"} menu bar" aria-label="${entry.favorite ? "Remove" : "Add"} ${label} ${entry.favorite ? "from" : "to"} menu bar">${icon("star")}</button>
         <button class="row-action" data-action="delete-entry" data-id="${entry.id}" title="Delete" aria-label="Delete ${label}">${icon("trash")}</button>
@@ -296,13 +298,21 @@ function issueButton(issue) {
 }
 
 function issueAttrs(issue) {
-  return issue ? `aria-invalid="true" title="${e(issue.message)}"` : "";
+  return issue ? `aria-invalid="true" aria-describedby="${issueNoteId(issue)}" title="${e(issue.message)}"` : "";
+}
+
+function issueNote(issue) {
+  return issue ? `<span class="visually-hidden" id="${issueNoteId(issue)}">${e(issue.message)}</span>` : "";
+}
+
+function issueNoteId(issue) {
+  return e(`issue-${issue.entryId}-${issue.field}`);
 }
 
 function emptyRow() {
   return `
     <tr>
-      <td colspan="6" class="empty">No entries match this view.</td>
+      <td colspan="6" class="empty">${state.entries.length ? "No entries match this view." : "No host entries yet. Add one to get started."}</td>
     </tr>
   `;
 }
@@ -818,6 +828,7 @@ function normalizeUiEntry(entry) {
 
 function showToast(message, kind = "ok") {
   toast = { message, kind };
+  announcer.textContent = message;
   render();
   window.clearTimeout(showToast.timer);
   showToast.timer = window.setTimeout(() => {
